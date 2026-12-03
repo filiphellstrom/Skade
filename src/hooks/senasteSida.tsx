@@ -74,6 +74,9 @@ async function finnsFortfarande(db: SQLiteDatabase, sokvag: string): Promise<boo
         finns(db, "SELECT 1 FROM Hund WHERE id = ?", id)
       );
     case "jaktmarker":
+      // /jaktmarker/jaktdagar?jaktmarkId=… och /jaktmarker/jaktdag/<id> (2026-12-03).
+      if (id === "jaktdagar") return true;
+      if (id === "jaktdag") return !!tredje && finns(db, "SELECT 1 FROM Jaktdag WHERE id = ?", tredje);
       return !id || id === "ny" || finns(db, "SELECT 1 FROM Jaktmark WHERE id = ?", id);
     case "profil":
       // /profil eller /profil/dokument/<id|ny>

@@ -192,6 +192,8 @@ const OVRIGT: Amne[] = [
       "Fliken Jaktmarker visar varje jaktmark med antal jaktdagar, senaste jaktdag och total drevtid.",
       "Du kan lägga till en jaktmark i förväg med Lägg till, och döpa om en jaktmark genom att trycka på den. Det nya namnet syns på alla jaktdagar som hör till marken.",
       "Jaktmarker skapas också automatiskt när du skriver ett nytt namn vid Ny jaktdag.",
+      "Visa jaktdagar på en jaktmark listar alla jaktdagar där. Öppna en jaktdag och tryck Radera jaktdag för att ta bort den.",
+      "En jaktmark kan raderas när den inte har några jaktdagar kvar. Gränsen och markeringarna från GPX försvinner med den.",
     ],
   },
   {

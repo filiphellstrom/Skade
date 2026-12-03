@@ -2,14 +2,20 @@ import { useCallback, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getDatabase } from "@/db/client";
-import { hamtaJaktmark, settJaktmarkPosition, uppdateraJaktmark } from "@/db/queries/jaktmark";
+import {
+  antalJaktdagarForJaktmark,
+  hamtaJaktmark,
+  raderaJaktmark,
+  settJaktmarkPosition,
+  uppdateraJaktmark,
+} from "@/db/queries/jaktmark";
 import { fragaOmPlats, hamtaPosition } from "@/utils/vader";
 import type { Jaktmark } from "@/db/types";
 import { useFarger } from "@/theme/TemaContext";
 import { avstand } from "@/theme/tokens";
 import { InlineBanner } from "@/components/InlineBanner";
 import { Knapp } from "@/components/ui/Knapp";
-import { Etikett, Falt, Skarm, TillbakaKnapp } from "@/components/ui/Delar";
+import { Etikett, Falt, Felrad, Skarm, TillbakaKnapp } from "@/components/ui/Delar";
 import { Kort } from "@/components/ui/Kort";
 import { Txt } from "@/components/ui/Txt";
 import { KartdataKort } from "@/components/karta/KartdataKort";
@@ -17,7 +23,10 @@ import { KartdataKort } from "@/components/karta/KartdataKort";
 /**
  * Döp om en jaktmark. Namnet ändras överallt (jaktdagar pekar på marken
  * via jaktmarkId). Ett namn som redan finns ger ett tydligt fel.
- * Ingen radering i den här sprinten - jaktdagar kräver en jaktmark.
+ *
+ * 2026-12-03: "Visa jaktdagar" öppnar listan över markens jaktdagar, där
+ * de kan öppnas och raderas en och en. "Radera jaktmark" går bara när
+ * inga jaktdagar finns kvar (Filips beslut), och kräver en bekräftelse.
  */
 export default function RedigeraJaktmark() {
   const f = useFarger();
@@ -28,6 +37,10 @@ export default function RedigeraJaktmark() {
   const [fel, setFel] = useState<string | null>(null);
   const [hamtarPos, setHamtarPos] = useState(false);
   const [posFel, setPosFel] = useState<string | null>(null);
+  const [antalJaktdagar, setAntalJaktdagar] = useState<number | null>(null);
+  const [visaBekraftelse, setVisaBekraftelse] = useState(false);
+  const [raderar, setRaderar] = useState(false);
+  const [raderaFel, setRaderaFel] = useState<string | null>(null);
 
   // 2026-11-04: jaktmarkens ungefärliga position, för SMHI-vädret.
   const andraPosition = async (anvand: boolean) => {
@@ -60,11 +73,21 @@ export default function RedigeraJaktmark() {
       let avbruten = false;
       (async () => {
         const db = await getDatabase();
-        const m = await hamtaJaktmark(db, jaktmarkId);
-        if (!avbruten && m) {
-          setMark(m);
-          setNamn(m.namn);
+        const [m, antal] = await Promise.all([
+          hamtaJaktmark(db, jaktmarkId),
+          antalJaktdagarForJaktmark(db, jaktmarkId),
+        ]);
+        if (avbruten) return;
+        if (!m) {
+          // Marken finns inte längre (till exempel raderad).
+          router.replace("/jaktmarker");
+          return;
         }
+        setMark(m);
+        setNamn(m.namn);
+        setAntalJaktdagar(antal);
+        setVisaBekraftelse(false);
+        setRaderaFel(null);
       })();
       return () => {
         avbruten = true;
@@ -90,7 +113,22 @@ export default function RedigeraJaktmark() {
     }
   };
 
-  if (!mark) {
+  const radera = async () => {
+    if (raderar) return;
+    setRaderar(true);
+    setRaderaFel(null);
+    try {
+      const db = await getDatabase();
+      await raderaJaktmark(db, jaktmarkId);
+      router.back();
+    } catch (e) {
+      setRaderaFel(e instanceof Error ? e.message : "Kunde inte radera jaktmarken.");
+      setRaderar(false);
+      setVisaBekraftelse(false);
+    }
+  };
+
+  if (!mark || antalJaktdagar === null) {
     return (
       <View style={[styles.laddar, { backgroundColor: f.surface100 }]}>
         <ActivityIndicator size="large" color={f.brand} />
@@ -156,6 +194,46 @@ export default function RedigeraJaktmark() {
             setMark(await hamtaJaktmark(db, mark.id));
           }}
         />
+
+        <View>
+          <Etikett>JAKTDAGAR</Etikett>
+          <Kort>
+            <Txt variant="body">
+              {antalJaktdagar === 0
+                ? "Inga jaktdagar på marken"
+                : `${antalJaktdagar} ${antalJaktdagar === 1 ? "jaktdag" : "jaktdagar"} på marken`}
+            </Txt>
+            {antalJaktdagar > 0 && (
+              <View style={styles.posKnappar}>
+                <Knapp
+                  variant="sekundar"
+                  titel="Visa jaktdagar"
+                  onPress={() => router.push(`/jaktmarker/jaktdagar?jaktmarkId=${mark.id}`)}
+                />
+              </View>
+            )}
+          </Kort>
+        </View>
+
+        <View style={styles.radera}>
+          {raderaFel && <Felrad text={raderaFel} />}
+          {antalJaktdagar > 0 ? (
+            <Txt variant="caption" farg="inkMuted">
+              Jaktmarken kan raderas när den inte har några jaktdagar. Radera jaktdagarna först under Visa jaktdagar.
+            </Txt>
+          ) : !visaBekraftelse ? (
+            <Knapp titel="Radera jaktmark" variant="faraLiten" fullBredd onPress={() => setVisaBekraftelse(true)} />
+          ) : (
+            <>
+              <InlineBanner
+                text="Jaktmarken raderas permanent, med gräns och markeringar från GPX. Det går inte att ångra."
+                typ="error"
+              />
+              <Knapp titel="Ja, radera permanent" variant="fara" onPress={radera} laddar={raderar} />
+              <Knapp titel="Avbryt" variant="sekundar" onPress={() => setVisaBekraftelse(false)} disabled={raderar} />
+            </>
+          )}
+        </View>
       </Skarm>
     </KeyboardAvoidingView>
   );
@@ -167,4 +245,5 @@ const styles = StyleSheet.create({
   topp: { gap: avstand.s4 },
   hjalp: { marginTop: avstand.s2 },
   posKnappar: { marginTop: avstand.s4, gap: avstand.s2 },
+  radera: { gap: avstand.s2 },
 });

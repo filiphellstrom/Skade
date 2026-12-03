@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
-import type { Jaktmark, JaktmarkMedSummering, Uuid } from "../types";
+import type { JaktdagMedSummering, Jaktmark, JaktmarkMedSummering, Uuid } from "../types";
 
 /**
  * Migration 0003: jaktmarker som eget objekt. Den här filen är den enda
@@ -208,4 +208,66 @@ export async function settJaktmarkPosition(
       jaktmarkId,
     ],
   );
+}
+
+/**
+ * Alla jaktdagar på en jaktmark, nyast först, med antal drev och total
+ * drevtid - listan "Jaktdagar på marken" (2026-12-03). Tar med en
+ * pågående jaktdag också, så att listan stämmer med antalet som hindrar
+ * radering. Den kan inte raderas härifrån (avslutas på Hem först).
+ */
+export async function hamtaJaktdagarForJaktmark(
+  db: SQLiteDatabase,
+  jaktmarkId: Uuid,
+): Promise<JaktdagMedSummering[]> {
+  return db.getAllAsync<JaktdagMedSummering>(
+    `SELECT
+       j.id, j.profilId, j.datum, j.jaktmarkId, m.namn AS jaktmark,
+       j.aktivHundId, j.status, j.avslutadAt, j.createdAt, j.updatedAt,
+       COUNT(d.id) AS antalDrev,
+       COALESCE(SUM(d.duration), 0) AS totalDrevtid
+     FROM Jaktdag j
+     JOIN Jaktmark m ON m.id = j.jaktmarkId
+     LEFT JOIN Drev d ON d.jaktdagId = j.id AND d.endTimestamp IS NOT NULL
+     WHERE j.jaktmarkId = ?
+     GROUP BY j.id
+     ORDER BY j.datum DESC, j.createdAt DESC`,
+    [jaktmarkId],
+  );
+}
+
+/** Antal jaktdagar (även en pågående) som pekar på jaktmarken. */
+export async function antalJaktdagarForJaktmark(
+  db: SQLiteDatabase,
+  jaktmarkId: Uuid,
+): Promise<number> {
+  const rad = await db.getFirstAsync<{ antal: number }>(
+    "SELECT COUNT(*) AS antal FROM Jaktdag WHERE jaktmarkId = ?",
+    [jaktmarkId],
+  );
+  return rad?.antal ?? 0;
+}
+
+/**
+ * Raderar en jaktmark (2026-12-03, Filips beslut): bara när inga jaktdagar
+ * finns kvar på den. Jaktdagarna raderas först, var för sig, via listan
+ * "Jaktdagar på marken". Gräns och markeringar från GPX (Kartpunkt) tas
+ * bort med marken. Sparade vindprognoser är historik och behålls, bara
+ * kopplingen nollas (som när en jaktdag raderas).
+ */
+export async function raderaJaktmark(
+  db: SQLiteDatabase,
+  jaktmarkId: Uuid,
+): Promise<void> {
+  const antal = await antalJaktdagarForJaktmark(db, jaktmarkId);
+  if (antal > 0) {
+    throw new Error(
+      `Jaktmarken har ${antal} ${antal === 1 ? "jaktdag" : "jaktdagar"}. Radera ${antal === 1 ? "den" : "dem"} först.`,
+    );
+  }
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM Kartpunkt WHERE jaktmarkId = ?", [jaktmarkId]);
+    await db.runAsync("UPDATE VindPrognos SET jaktmarkId = NULL WHERE jaktmarkId = ?", [jaktmarkId]);
+    await db.runAsync("DELETE FROM Jaktmark WHERE id = ?", [jaktmarkId]);
+  });
 }
