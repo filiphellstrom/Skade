@@ -1,25 +1,32 @@
 import * as SQLite from "expo-sqlite";
+import { laggTillSkrivko } from "./ko";
 import { runMigrations } from "./migrate";
 import { rattaDrevtiderMedAtergang } from "./queries/drev";
 
-const DATABASE_NAME = "skade.db";
+export const DATABASE_NAME = "skade.db";
 
-let dbInstance: SQLite.SQLiteDatabase | null = null;
+let dbLofte: Promise<SQLite.SQLiteDatabase> | null = null;
 
 /**
  * Öppnar (eller återanvänder) databasanslutningen. Aktiverar foreign keys
- * och kör okörda migrationer varje gång - se OBS i 0001_init.ts om varför
+ * och kör okörda migrationer - se OBS i 0001_init.ts om varför
  * PRAGMA foreign_keys måste sättas explicit i SQLite.
  *
- * Anropa denna en gång vid appstart (t.ex. i app/_layout.tsx) innan någon
- * skärm försöker läsa/skriva till databasen.
+ * Alla som anropar samtidigt får samma öppning. Misslyckas den kan man
+ * försöka igen (app/_layout.tsx visar då ett fel i stället för en tom
+ * skärm).
  */
-export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-  if (dbInstance) {
-    return dbInstance;
-  }
+export function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+  dbLofte ??= oppna().catch((e) => {
+    dbLofte = null;
+    throw e;
+  });
+  return dbLofte;
+}
 
+async function oppna(): Promise<SQLite.SQLiteDatabase> {
   const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+  laggTillSkrivko(db);
   await db.execAsync("PRAGMA foreign_keys = ON;");
   await runMigrations(db);
   // Drev stoppade från låsskärmen medan appen var stängd (2026-11-18).
@@ -28,7 +35,5 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   } catch {
     // Får aldrig hindra appen från att starta.
   }
-
-  dbInstance = db;
-  return dbInstance;
+  return db;
 }

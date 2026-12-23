@@ -131,6 +131,8 @@ export async function hamtaStatistikPerHund(
     params,
   );
 
+  // GROUP BY på kolumnens nummer: "namn" skulle betyda h.namn, och då blev
+  // det en enda stapel per hund (rättat 2026-12-23).
   const viltart = await db.getAllAsync<{
     hundId: Uuid;
     namn: string;
@@ -140,7 +142,7 @@ export async function hamtaStatistikPerHund(
      FROM Drev d
      JOIN Hund h ON h.id = d.hundId
      WHERE h.profilId = ? AND d.endTimestamp IS NOT NULL ${villkor}
-     GROUP BY d.hundId, namn
+     GROUP BY d.hundId, 2
      ORDER BY antal DESC`,
     params,
   );
@@ -154,7 +156,7 @@ export async function hamtaStatistikPerHund(
      FROM Drev d
      JOIN Hund h ON h.id = d.hundId
      WHERE h.profilId = ? AND d.endTimestamp IS NOT NULL ${villkor}
-     GROUP BY d.hundId, namn
+     GROUP BY d.hundId, 2
      ORDER BY antal DESC`,
     params,
   );

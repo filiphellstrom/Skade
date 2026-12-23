@@ -1,11 +1,10 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { getDatabase } from "@/db/client";
 import { hamtaJaktmarkerMedSummering } from "@/db/queries/jaktmark";
 import type { JaktmarkMedSummering } from "@/db/types";
+import { Laddning } from "@/components/ui/Laddning";
 import { useProfil } from "@/contexts/ProfilContext";
-import { useFarger } from "@/theme/TemaContext";
 import { Knapp } from "@/components/ui/Knapp";
 import { Kort, Listrad } from "@/components/ui/Kort";
 import { Rubrikrad, Skarm } from "@/components/ui/Delar";
@@ -19,10 +18,10 @@ import { formateraDag, formateraVaraktighet } from "@/utils/format";
  * jaktdag. Wehunt-id finns i databasen men visas/redigeras inte här.
  */
 export default function Jaktmarker() {
-  const f = useFarger();
   const { profil } = useProfil();
   const [marker, setMarker] = useState<JaktmarkMedSummering[] | null>(null);
 
+  const [laddfel, setLaddfel] = useState(false);
   useFocusEffect(
     useCallback(() => {
       let avbruten = false;
@@ -32,7 +31,9 @@ export default function Jaktmarker() {
         if (!avbruten) {
           setMarker(m);
         }
-      })();
+      })().catch(() => {
+        if (!avbruten) setLaddfel(true);
+      });
       return () => {
         avbruten = true;
       };
@@ -41,9 +42,7 @@ export default function Jaktmarker() {
 
   if (marker === null) {
     return (
-      <View style={[styles.laddar, { backgroundColor: f.surface100 }]}>
-        <ActivityIndicator size="large" color={f.brand} />
-      </View>
+      <Laddning fel={laddfel} />
     );
   }
 
@@ -85,6 +84,3 @@ export default function Jaktmarker() {
   );
 }
 
-const styles = StyleSheet.create({
-  laddar: { flex: 1, justifyContent: "center", alignItems: "center" },
-});

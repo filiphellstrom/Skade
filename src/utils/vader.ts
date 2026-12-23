@@ -140,7 +140,8 @@ export async function hamtaPosition(): Promise<{
     }
     if (Platform.OS !== "web") {
       const senast = await Location.getLastKnownPositionAsync({
-        maxAge: 30 * 60 * 1000,
+        // Kort, så att inte en plats man nyss lämnat tas (2026-12-23).
+        maxAge: 2 * 60 * 1000,
       });
       if (senast) {
         return { lat: senast.coords.latitude, lon: senast.coords.longitude };
@@ -156,8 +157,9 @@ export async function hamtaPosition(): Promise<{
 }
 
 /**
- * Jaktmarkens position, eller telefonens om marken saknar en (och då
- * sparas den på marken, så att nästa jaktdag inte behöver GPS).
+ * Jaktmarkens position, eller telefonens om marken saknar en. Den sparas
+ * på marken bara medan ett drev går där, då man säkert är på marken
+ * (2026-12-23: förut kunde platsen man startade jaktdagen från sparas).
  */
 export async function positionForJaktmark(
   db: SQLiteDatabase,
@@ -169,7 +171,14 @@ export async function positionForJaktmark(
   }
   const pos = await hamtaPosition();
   if (pos) {
-    await settJaktmarkPosition(db, jaktmarkId, pos);
+    const gar = await db.getFirstAsync(
+      `SELECT 1 FROM Drev d JOIN Jaktdag j ON j.id = d.jaktdagId
+       WHERE j.jaktmarkId = ? AND d.endTimestamp IS NULL`,
+      [jaktmarkId],
+    );
+    if (gar) {
+      await settJaktmarkPosition(db, jaktmarkId, pos);
+    }
   }
   return pos;
 }

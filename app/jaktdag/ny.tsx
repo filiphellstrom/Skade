@@ -2,14 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getDatabase } from "@/db/client";
-import { hamtaSenasteFore, skapaJaktdag } from "@/db/queries/jaktdag";
+import {
+  avslutaJaktdag,
+  hamtaPagaendeJaktdag,
+  hamtaSenasteFore,
+  skapaJaktdag,
+} from "@/db/queries/jaktdag";
+import { hamtaPagaendeDrev } from "@/db/queries/drev";
+import { synkaLasskarm } from "@/liveActivity";
 import {
   hamtaEllerSkapaJaktmark,
   hamtaJaktmarkerMedSummering,
   namnNyckel,
 } from "@/db/queries/jaktmark";
-import type { Fore, JaktmarkMedSummering, Uuid } from "@/db/types";
-import { FORE_VAL, fragaOmPlats, positionForJaktmark } from "@/utils/vader";
+import type { Fore, Jaktdag, JaktmarkMedSummering, Uuid } from "@/db/types";
+import { FORE_VAL, fragaOmPlats } from "@/utils/vader";
 import { ValChip } from "@/components/ui/Delar";
 import { useProfil } from "@/contexts/ProfilContext";
 import { avstand } from "@/theme/tokens";
@@ -52,6 +59,11 @@ export default function NyJaktdag() {
   // inom 3 dagar, tills man själv tryckt på en chip.
   const [fore, setFore] = useState<Fore | null>(null);
   const [foreRord, setForeRord] = useState(false);
+  // En pågående jaktdag (man kom hit från en jaktplan): fortsätt den eller
+  // avsluta den först. undefined = inte läst än.
+  const [pagaende, setPagaende] = useState<
+    { dag: Jaktdag; drev: boolean } | null | undefined
+  >(undefined);
 
   useEffect(() => {
     if (foreRord || !val || val === NY) {
@@ -74,7 +86,10 @@ export default function NyJaktdag() {
       (async () => {
         const db = await getDatabase();
         const m = await hamtaJaktmarkerMedSummering(db, profil.id);
+        const dag = await hamtaPagaendeJaktdag(db, profil.id);
+        const drev = dag ? await hamtaPagaendeDrev(db, dag.id) : null;
         if (!avbruten) {
+          setPagaende(dag ? { dag, drev: drev !== null } : null);
           setMarker(m);
           const onskad = forvaldMark?.trim().toLowerCase();
           const traff = onskad ? m.find((x) => x.namn.trim().toLowerCase() === onskad) : undefined;
@@ -94,7 +109,11 @@ export default function NyJaktdag() {
       ? marker.find((m) => namnNyckel(m.namn) === namnNyckel(nyttNamn))
       : undefined;
 
-  const kanStarta = val !== null && (val !== NY || nyttNamn.trim().length > 0);
+  const kanStarta =
+    pagaende !== undefined &&
+    !pagaende?.drev &&
+    val !== null &&
+    (val !== NY || nyttNamn.trim().length > 0);
 
   const starta = async () => {
     if (!kanStarta || sparar) {
@@ -104,6 +123,10 @@ export default function NyJaktdag() {
     setSparar(true);
     try {
       const db = await getDatabase();
+      if (pagaende) {
+        await avslutaJaktdag(db, pagaende.dag.id);
+        setPagaende(null);
+      }
       const jaktmarkId =
         val === NY ? (await hamtaEllerSkapaJaktmark(db, profil.id, nyttNamn)).id : (val as Uuid);
       const jaktdag = await skapaJaktdag(db, {
@@ -113,20 +136,33 @@ export default function NyJaktdag() {
         fore,
       });
       router.replace(`/jaktdag/${jaktdag.id}/valj-hund`);
-      // Platsbehörighet frågas här, aldrig mitt i ett drev. Saknar marken
-      // position sparas telefonens (avrundad) - används för SMHI-vädret.
-      void fragaOmPlats().then((ok) => (ok ? positionForJaktmark(db, jaktmarkId) : null));
+      // Platsbehörighet frågas här, aldrig mitt i ett drev. Markens
+      // position sparas inte här utan vid första drevet (src/utils/vader.ts):
+      // jaktdagen startas ofta hemifrån (2026-12-23).
+      void fragaOmPlats().then(() => synkaLasskarm(profil.id));
     } catch (e) {
       setFel(e instanceof Error ? e.message : "Kunde inte skapa jaktdagen. Försök igen.");
       setSparar(false);
     }
   };
 
+  const fortsatt = () => {
+    if (!pagaende) return;
+    const { dag } = pagaende;
+    router.replace(`/jaktdag/${dag.id}/${dag.aktivHundId ? "timer" : "valj-hund"}`);
+  };
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Skarm
         sidfot={
-          <Knapp titel="Starta jaktdag" onPress={starta} disabled={!kanStarta} laddar={sparar} />
+          <Knapp
+            titel={pagaende ? "Avsluta den och starta ny" : "Starta jaktdag"}
+            variant={pagaende ? "sekundar" : "primar"}
+            onPress={starta}
+            disabled={!kanStarta}
+            laddar={sparar}
+          />
         }
       >
         <View style={styles.topp}>
@@ -140,6 +176,20 @@ export default function NyJaktdag() {
             </Txt>
           </View>
         </View>
+
+        {pagaende && (
+          <View style={styles.lista}>
+            <InlineBanner
+              typ="info"
+              text={
+                pagaende.drev
+                  ? `Jaktdagen på ${pagaende.dag.jaktmark} pågår och ett drev går. Stoppa drevet innan du startar en ny.`
+                  : `Jaktdagen på ${pagaende.dag.jaktmark} pågår redan.`
+              }
+            />
+            <Knapp titel="Fortsätt den" onPress={fortsatt} />
+          </View>
+        )}
 
         <View>
           <Etikett>JAKTMARK</Etikett>

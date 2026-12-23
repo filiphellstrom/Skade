@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getDatabase } from "@/db/client";
@@ -118,6 +118,12 @@ export default function RedigeraDrev() {
   const [fallt, setFallt] = useState<FalltVilt[]>([]);
   // 2026-11-07: hundspår från Garmin.
   const [spar, setSpar] = useState<SparInfo | null>(null);
+  // Formuläret fylls från databasen bara första gången drevet visas. Går
+  // man till fällt vilt eller kartan och tillbaka ska det man valt men
+  // inte sparat finnas kvar (2026-12-23).
+  const formularFor = useRef<string | null>(null);
+  // Händelsen man håller på att ta bort - kräver ett tryck till.
+  const [taBort, setTaBort] = useState<DrevHandelse | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -147,6 +153,9 @@ export default function RedigeraDrev() {
         setSpar(sp);
         if (d) {
           setDrev(d);
+        }
+        if (d && formularFor.current !== drevId) {
+          formularFor.current = drevId;
           setHundId(d.hundId);
           setStartTimestamp(d.startTimestamp);
           setEndTimestamp(d.endTimestamp ?? d.startTimestamp);
@@ -155,6 +164,7 @@ export default function RedigeraDrev() {
         }
         setHundarPaJaktdagen(hundar);
         setVisaRaderaBekraftelse(false);
+        setTaBort(null);
         setFel(null);
       })();
 
@@ -253,6 +263,7 @@ export default function RedigeraDrev() {
     const db = await getDatabase();
     await raderaHandelse(db, id);
     setHandelser((lista) => lista.filter((h) => h.id !== id));
+    setTaBort(null);
   };
 
   return (
@@ -395,7 +406,7 @@ export default function RedigeraDrev() {
                 hoger="Ta bort"
                 hogerFarg="signal"
                 accessibilityLabel={`Ta bort ${HANDELSE_NAMN[h.typ]} ${klockslag(h.tidpunkt)}`}
-                onPress={() => taBortHandelse(h.id)}
+                onPress={() => setTaBort(h)}
               />
             ))}
             <Listrad titel="Drevslut" hoger={klockslag(endTimestamp)} />
@@ -428,6 +439,16 @@ export default function RedigeraDrev() {
               />
             )}
           </Kort>
+          {taBort && (
+            <View style={styles.taBort}>
+              <InlineBanner
+                typ="error"
+                text={`Ta bort ${HANDELSE_NAMN[taBort.typ]} ${klockslag(taBort.tidpunkt)}?`}
+              />
+              <Knapp titel="Ja, ta bort" variant="fara" onPress={() => taBortHandelse(taBort.id)} />
+              <Knapp titel="Behåll" variant="sekundar" onPress={() => setTaBort(null)} />
+            </View>
+          )}
         </View>
       )}
 
@@ -512,4 +533,5 @@ const styles = StyleSheet.create({
   toppKnappar: { gap: avstand.s3 },
   block: { gap: avstand.s2 },
   sidfot: { gap: avstand.s2 },
+  taBort: { gap: avstand.s2, marginTop: avstand.s3 },
 });

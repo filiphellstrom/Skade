@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useAutosparadText } from "@/hooks/useAutosparadText";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getDatabase } from "@/db/client";
@@ -48,9 +49,15 @@ export default function JaktdagHistorik() {
   const [fel, setFel] = useState<string | null>(null);
   // 2026-11-04: före, jaktdagbok och fällt vilt.
   const [fallt, setFallt] = useState<FalltVilt[]>([]);
-  const [anteckning, setAnteckningText] = useState("");
-  const [sparadAnteckning, setSparadAnteckning] = useState("");
-  const [sparar, setSparar] = useState(false);
+  const sparaDagbok = useCallback(
+    async (text: string) => {
+      const db = await getDatabase();
+      await settAnteckning(db, jaktdagId, text);
+    },
+    [jaktdagId],
+  );
+  const dagbok = useAutosparadText(sparaDagbok);
+  const { fyll: fyllDagbok } = dagbok;
 
   useFocusEffect(
     useCallback(() => {
@@ -65,8 +72,7 @@ export default function JaktdagHistorik() {
         ]);
         if (!avbruten) {
           setFallt(f);
-          setAnteckningText(j?.anteckning ?? "");
-          setSparadAnteckning(j?.anteckning ?? "");
+          fyllDagbok(j?.anteckning ?? "");
           setJaktdag(j);
           setDrev(d);
           setVisaBekraftelse(false);
@@ -77,7 +83,7 @@ export default function JaktdagHistorik() {
       return () => {
         avbruten = true;
       };
-    }, [jaktdagId]),
+    }, [jaktdagId, fyllDagbok]),
   );
 
   if (!jaktdag || !drev) {
@@ -111,20 +117,6 @@ export default function JaktdagHistorik() {
     const db = await getDatabase();
     await settFore(db, jaktdagId, ny);
     setJaktdag({ ...jaktdag, fore: ny });
-  }
-
-  async function sparaAnteckning() {
-    if (sparar) return;
-    setSparar(true);
-    try {
-      const db = await getDatabase();
-      await settAnteckning(db, jaktdagId, anteckning);
-      setSparadAnteckning(anteckning);
-    } catch (e) {
-      setFel(e instanceof Error ? e.message : "Kunde inte spara anteckningen.");
-    } finally {
-      setSparar(false);
-    }
   }
 
   const avslutade = drev.filter((d) => d.endTimestamp !== null);
@@ -244,15 +236,20 @@ export default function JaktdagHistorik() {
       <View style={styles.block}>
         <Etikett>JAKTDAGBOK</Etikett>
         <Falt
-          value={anteckning}
-          onChangeText={setAnteckningText}
+          value={dagbok.text}
+          onChangeText={dagbok.andra}
+          onBlur={dagbok.sparaNu}
           placeholder="Hur var dagen? Vad hände?"
           multiline
           style={styles.anteckning}
           textAlignVertical="top"
         />
-        {anteckning !== sparadAnteckning && (
-          <Knapp titel="Spara anteckning" variant="sekundar" onPress={sparaAnteckning} laddar={sparar} />
+        {dagbok.fel ? (
+          <Felrad text="Kunde inte spara anteckningen." />
+        ) : (
+          <Txt variant="caption" farg="inkMuted">
+            Sparas medan du skriver.
+          </Txt>
         )}
       </View>
 

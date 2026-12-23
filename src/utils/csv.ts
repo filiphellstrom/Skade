@@ -1,6 +1,7 @@
 /**
- * Minimal CSV-byggare (RFC 4180-artad). Ett fält citeras med citattecken
- * bara om det innehåller kommatecken, citattecken eller radbrytning -
+ * Minimal CSV-byggare (RFC 4180-artad). Semikolon skiljer fälten, så att
+ * Excel med svenska inställningar delar upp dem (2026-12-23). Ett fält
+ * citeras med citattecken bara om det innehåller semikolon, citattecken eller radbrytning -
  * annars lämnas det som det är, för att hålla filen lättläst. Citattecken
  * inuti ett citerat fält dubbleras enligt standarden.
  *
@@ -8,7 +9,7 @@
  * CSV-logik ska ligga där.
  */
 function citeraFalt(varde: string): string {
-  if (/[",\n\r]/.test(varde)) {
+  if (/[";\n\r]/.test(varde)) {
     return `"${varde.replace(/"/g, '""')}"`;
   }
   return varde;
@@ -21,5 +22,5 @@ function citeraFalt(varde: string): string {
  */
 export function tillCsv(rubriker: string[], rader: string[][]): string {
   const alla = [rubriker, ...rader];
-  return alla.map((rad) => rad.map(citeraFalt).join(",")).join("\r\n");
+  return alla.map((rad) => rad.map(citeraFalt).join(";")).join("\r\n");
 }

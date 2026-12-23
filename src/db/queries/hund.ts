@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
 import type { Hund, HundMedSenasteJaktdag, Uuid } from "../types";
 import { hamtaPagaendeDrevForHund } from "./drev";
+import { transaktion } from "../ko";
 
 export async function skapaHund(
   db: SQLiteDatabase,
@@ -191,33 +192,33 @@ export async function raderaHund(
     );
   }
 
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     // Migration 0006-0008: hundens händelser och väder för dess drev går
     // bort, fällt vilt ligger kvar på jaktdagen utan hund/drev.
-    await db.runAsync("DELETE FROM DrevHandelse WHERE hundId = ?", [hundId]);
-    await db.runAsync(
+    await tx.runAsync("DELETE FROM DrevHandelse WHERE hundId = ?", [hundId]);
+    await tx.runAsync(
       "DELETE FROM Vader WHERE drevId IN (SELECT id FROM Drev WHERE hundId = ?)",
       [hundId],
     );
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE FalltVilt SET drevId = NULL WHERE drevId IN (SELECT id FROM Drev WHERE hundId = ?)",
       [hundId],
     );
-    await db.runAsync("UPDATE FalltVilt SET hundId = NULL WHERE hundId = ?", [
+    await tx.runAsync("UPDATE FalltVilt SET hundId = NULL WHERE hundId = ?", [
       hundId,
     ]);
     // Migration 0010: hundspår för hundens drev.
-    await db.runAsync(
+    await tx.runAsync(
       "DELETE FROM Spar WHERE hundId = ? OR drevId IN (SELECT id FROM Drev WHERE hundId = ?)",
       [hundId, hundId],
     );
-    await db.runAsync("DELETE FROM Drev WHERE hundId = ?", [hundId]);
-    await db.runAsync("DELETE FROM JaktdagHund WHERE hundId = ?", [hundId]);
-    await db.runAsync(
+    await tx.runAsync("DELETE FROM Drev WHERE hundId = ?", [hundId]);
+    await tx.runAsync("DELETE FROM JaktdagHund WHERE hundId = ?", [hundId]);
+    await tx.runAsync(
       "UPDATE Jaktdag SET aktivHundId = NULL WHERE aktivHundId = ?",
       [hundId],
     );
-    await db.runAsync("DELETE FROM Hund WHERE id = ?", [hundId]);
+    await tx.runAsync("DELETE FROM Hund WHERE id = ?", [hundId]);
   });
 }
 

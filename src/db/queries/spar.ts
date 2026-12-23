@@ -10,6 +10,7 @@ import {
   stracka,
 } from "../../spar/hundspar";
 import type { DrevFonster, GarminFil, SparPunkt } from "../../spar/hundspar";
+import { transaktion } from "../ko";
 
 /**
  * Migration 0010: spår från Garmin (GPX från Alpha-handenheten), se
@@ -95,7 +96,7 @@ export async function importeraSpar(
   const drevPerId = new Map(avslutade.map((d) => [d.id, d]));
   const now = Math.floor(Date.now() / 1000);
 
-  const infoga = async (rad: {
+  const infoga = async (tx: SQLiteDatabase, rad: {
     typ: SparTyp;
     drevId: Uuid | null;
     hundId: Uuid | null;
@@ -104,7 +105,7 @@ export async function importeraSpar(
     maxAvstand: number | null;
   }) => {
     const p = rad.punkter;
-    await db.runAsync(
+    await tx.runAsync(
       `INSERT INTO Spar (id, jaktdagId, drevId, hundId, typ, halsband, startTid, slutTid, antalPunkter,
          strackaMeter, maxAvstandMeter, punkter, createdAt, updatedAt)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -128,10 +129,10 @@ export async function importeraSpar(
   };
 
   const hundspar: HundsparResultat[] = [];
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     for (const s of fordelning.drevSpar) {
-      await db.runAsync("DELETE FROM Spar WHERE drevId = ? AND typ = 'hund'", [s.drevId]);
-      await infoga({
+      await tx.runAsync("DELETE FROM Spar WHERE drevId = ? AND typ = 'hund'", [s.drevId]);
+      await infoga(tx, {
         typ: "hund",
         drevId: s.drevId,
         hundId: s.hundId,
@@ -149,15 +150,15 @@ export async function importeraSpar(
       });
     }
     if (forareDel.length >= 2) {
-      await db.runAsync("DELETE FROM Spar WHERE jaktdagId = ? AND typ = 'forare'", [jaktdagId]);
-      await infoga({ typ: "forare", drevId: null, hundId: null, halsband: "", punkter: forareDel, maxAvstand: null });
+      await tx.runAsync("DELETE FROM Spar WHERE jaktdagId = ? AND typ = 'forare'", [jaktdagId]);
+      await infoga(tx, { typ: "forare", drevId: null, hundId: null, halsband: "", punkter: forareDel, maxAvstand: null });
     }
     for (const h of halsbandDelar) {
-      await db.runAsync("DELETE FROM Spar WHERE jaktdagId = ? AND typ = 'halsband' AND halsband = ?", [
+      await tx.runAsync("DELETE FROM Spar WHERE jaktdagId = ? AND typ = 'halsband' AND halsband = ?", [
         jaktdagId,
         h.namn,
       ]);
-      await infoga({ typ: "halsband", drevId: null, hundId: null, halsband: h.namn, punkter: h.punkter, maxAvstand: null });
+      await infoga(tx, { typ: "halsband", drevId: null, hundId: null, halsband: h.namn, punkter: h.punkter, maxAvstand: null });
     }
   });
 

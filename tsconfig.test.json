@@ -8,12 +8,19 @@
     "skipLibCheck": true,
     "types": ["node"],
     "outDir": ".test-build",
-    "rootDir": "src"
+    "rootDir": "src",
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] }
   },
   "include": [
     "src/vind/**/*.ts",
     "src/spar/**/*.ts",
     "src/utils/drevhandelser.ts",
-    "src/utils/__tests__/*.ts"
+    "src/utils/__tests__/*.ts",
+    "src/db/__tests__/*.ts",
+    "src/db/migrate.ts",
+    "src/db/ko.ts",
+    "src/db/queries/drev.ts",
+    "src/db/queries/statistik.ts"
   ]
 }

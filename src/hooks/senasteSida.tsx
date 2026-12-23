@@ -83,6 +83,9 @@ async function finnsFortfarande(db: SQLiteDatabase, sokvag: string): Promise<boo
       return !id || !tredje || tredje === "ny" || finns(db, "SELECT 1 FROM Dokument WHERE id = ?", tredje);
     case "installningar":
     case "hjalp":
+    case "karta":
+    case "jaktlag":
+      // Jaktlagens sidor visar själva om något inte finns kvar.
       return true;
     default:
       return false;

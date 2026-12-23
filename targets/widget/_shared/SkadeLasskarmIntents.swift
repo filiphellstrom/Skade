@@ -1,6 +1,7 @@
 import ActivityKit
 import AppIntents
 import Foundation
+import UserNotifications
 
 /// Starta- och Stoppa-knapparna på låsskärmens Live Activity.
 ///
@@ -66,6 +67,11 @@ struct StoppaDrevIntent: LiveActivityIntent {
     let start = Date()
     do {
       let gjort = try SkadeJaktdagDatabas.stoppaDrev(jaktdagId: jaktdagId, forvantatDrevId: drevId)
+      if gjort {
+        // Påminnelsen om glömt drev ska inte komma för ett stoppat drev.
+        // Samma id som NOTIS_ID i src/utils/glomtDrev.ts.
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["glomt-drev"])
+      }
       await SkadeLasskarm.uppdatera(jaktdagId: jaktdagId)
       SkadeDiagnostik.loggaIntent(typ: "Stoppa", start: start, resultat: gjort ? "stoppat" : "inget att göra")
     } catch {

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
+import { transaktion } from "./ko";
 import { sql as migration0001 } from "./migrations/0001_init";
 import { sql as migration0002 } from "./migrations/0002_hund_arkiverad";
 import { sql as migration0003 } from "./migrations/0003_jaktmark";
@@ -10,6 +11,7 @@ import { sql as migration0008 } from "./migrations/0008_fallt_vilt";
 import { sql as migration0009 } from "./migrations/0009_vind_vittring";
 import { sql as migration0010 } from "./migrations/0010_hundspar";
 import { sql as migration0011 } from "./migrations/0011_drevfaser";
+import { sql as migration0012 } from "./migrations/0012_reparera";
 
 /**
  * Migrationsfiler i ordning. Varje post motsvarar en fil i ./migrations
@@ -30,6 +32,7 @@ const MIGRATIONS: { version: number; sql: string }[] = [
   { version: 9, sql: migration0009 },
   { version: 10, sql: migration0010 },
   { version: 11, sql: migration0011 },
+  { version: 12, sql: migration0012 },
 ];
 
 /**
@@ -48,7 +51,11 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   );
 
   for (const migration of pending) {
-    await db.execAsync(migration.sql);
-    await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+    // Helt eller inte alls (2026-12-23): stängs appen mitt i ändringen
+    // ligger databasen kvar som förut och ändringen körs om nästa gång.
+    await transaktion(db, async (tx) => {
+      await tx.execAsync(migration.sql);
+      await tx.execAsync(`PRAGMA user_version = ${migration.version}`);
+    });
   }
 }

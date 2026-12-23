@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
 import type { JaktdagMedSummering, Jaktmark, JaktmarkMedSummering, Uuid } from "../types";
+import { transaktion } from "../ko";
 
 /**
  * Migration 0003: jaktmarker som eget objekt. Den här filen är den enda
@@ -265,9 +266,9 @@ export async function raderaJaktmark(
       `Jaktmarken har ${antal} ${antal === 1 ? "jaktdag" : "jaktdagar"}. Radera ${antal === 1 ? "den" : "dem"} först.`,
     );
   }
-  await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM Kartpunkt WHERE jaktmarkId = ?", [jaktmarkId]);
-    await db.runAsync("UPDATE VindPrognos SET jaktmarkId = NULL WHERE jaktmarkId = ?", [jaktmarkId]);
-    await db.runAsync("DELETE FROM Jaktmark WHERE id = ?", [jaktmarkId]);
+  await transaktion(db, async (tx) => {
+    await tx.runAsync("DELETE FROM Kartpunkt WHERE jaktmarkId = ?", [jaktmarkId]);
+    await tx.runAsync("UPDATE VindPrognos SET jaktmarkId = NULL WHERE jaktmarkId = ?", [jaktmarkId]);
+    await tx.runAsync("DELETE FROM Jaktmark WHERE id = ?", [jaktmarkId]);
   });
 }

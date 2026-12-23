@@ -11,6 +11,7 @@ import {
   SchibstedGrotesk_700Bold,
   SchibstedGrotesk_800ExtraBold,
 } from "@expo-google-fonts/schibsted-grotesk";
+import { DatabasFel } from "@/components/DatabasFel";
 import { getDatabase } from "@/db/client";
 import { rattaDrevtiderMedAtergang } from "@/db/queries/drev";
 import { hamtaEllerSkapaProfil } from "@/db/queries/profil";
@@ -58,6 +59,8 @@ export default function RootLayout() {
   } | null>(null);
   // undefined = inte laddad än, null = starta på Hem (src/hooks/senasteSida.tsx).
   const [startsida, setStartsida] = useState<string | null | undefined>(undefined);
+  const [databasFel, setDatabasFel] = useState(false);
+  const [forsok, setForsok] = useState(0);
 
   useEffect(() => {
     // I tur och ordning, inte parallellt: på webben kraschar SQLite-motorn
@@ -68,8 +71,12 @@ export default function RootLayout() {
       setProfil(await hamtaEllerSkapaProfil(db));
       setTema(await laddaTemaInstallningar());
       setStartsida(await laddaSenasteSida(db));
-    })();
-  }, []);
+    })().catch((e) => {
+      console.error("Kunde inte öppna databasen", e);
+      setDatabasFel(true);
+      SplashScreen.hideAsync().catch(() => {});
+    });
+  }, [forsok]);
 
   // 2026-11-18: låsskärmens Stoppa-knapp sparar hela tiden som drevtid.
   // Har drevet en återgång rättas det när appen kommer tillbaka.
@@ -93,6 +100,17 @@ export default function RootLayout() {
       SplashScreen.hideAsync().catch(() => {});
     }
   }, [klar]);
+
+  if (databasFel) {
+    return (
+      <DatabasFel
+        onForsok={() => {
+          setDatabasFel(false);
+          setForsok((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   if (!klar) {
     return <View style={{ flex: 1, backgroundColor: systemFarger.surface100 }} />;

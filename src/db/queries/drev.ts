@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
+import { transaktion } from "../ko";
 import { fasTider } from "../../utils/drevhandelser";
 import type {
   Drev,
@@ -59,16 +60,19 @@ export async function rattaDrevtid(
 
 /**
  * Låsskärmens Stoppa-knapp (Swift) skriver duration = slut - start och
- * vet inget om faserna. Körs vid appstart och när appen kommer tillbaka,
- * och rättar avslutade drev som har en återgång.
+ * vet inget om faserna. Körs vid appstart och när appen kommer tillbaka.
+ *
+ * Bara drev som faktiskt är fel läses (2026-12-23): hela tiden som
+ * drevtid trots en återgång före slutet. Förut räknades varje drev med
+ * återgång om, en till två frågor per drev, varje gång timern öppnades.
  */
 export async function rattaDrevtiderMedAtergang(
   db: SQLiteDatabase,
 ): Promise<void> {
   const rader = await db.getAllAsync<{ id: Uuid }>(
     `SELECT DISTINCT d.id FROM Drev d
-     JOIN DrevHandelse e ON e.drevId = d.id AND e.typ = 'atergang'
-     WHERE d.endTimestamp IS NOT NULL`,
+     JOIN DrevHandelse e ON e.drevId = d.id AND e.typ = 'atergang' AND e.tidpunkt < d.endTimestamp
+     WHERE d.duration = d.endTimestamp - d.startTimestamp`,
   );
   for (const { id } of rader) {
     await rattaDrevtid(db, id);
@@ -144,16 +148,16 @@ export async function stoppaDrev(
       : now;
   let duration = slut - drev.startTimestamp;
 
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     // Händelser efter den bakåtdaterade sluttiden (t.ex. ett återupptag
     // som registrerades efter tappten) hör inte längre till drevet.
-    await db.runAsync(
+    await tx.runAsync(
       "DELETE FROM DrevHandelse WHERE drevId = ? AND tidpunkt > ?",
       [drevId, slut],
     );
     // 2026-11-18: återgången räknas inte i drevtiden.
-    duration = await beraknaDrevtid(db, drevId, drev.startTimestamp, slut);
-    await db.runAsync(
+    duration = await beraknaDrevtid(tx, drevId, drev.startTimestamp, slut);
+    await tx.runAsync(
       "UPDATE Drev SET endTimestamp = ?, duration = ?, updatedAt = ? WHERE id = ?",
       [slut, duration, now, drevId],
     );
@@ -190,15 +194,26 @@ export async function uppdateraDrev(
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
 
+  // Allt i ett steg, så att ett drev aldrig blir halvt ändrat.
+  await transaktion(db, async (tx) => {
   if (params.hundId !== undefined) {
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE Drev SET hundId = ?, updatedAt = ? WHERE id = ?",
       [params.hundId, now, drevId],
     );
     // Migration 0010: drevets hundspår följer med till den nya hunden.
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE Spar SET hundId = ?, updatedAt = ? WHERE drevId = ? AND typ = 'hund'",
       [params.hundId, now, drevId],
+    );
+    // Händelser och fällt vilt följer också med (2026-12-23).
+    await tx.runAsync(
+      "UPDATE DrevHandelse SET hundId = ?, updatedAt = ? WHERE drevId = ? AND hundId <> ?",
+      [params.hundId, now, drevId, params.hundId],
+    );
+    await tx.runAsync(
+      "UPDATE FalltVilt SET hundId = ?, updatedAt = ? WHERE drevId = ? AND hundId IS NOT ?",
+      [params.hundId, now, drevId, params.hundId],
     );
   }
 
@@ -206,7 +221,7 @@ export async function uppdateraDrev(
     params.startTimestamp !== undefined ||
     params.endTimestamp !== undefined
   ) {
-    const drev = await db.getFirstAsync<Drev>(
+    const drev = await tx.getFirstAsync<Drev>(
       "SELECT * FROM Drev WHERE id = ?",
       [drevId],
     );
@@ -224,27 +239,28 @@ export async function uppdateraDrev(
     // 2026-11-18: återgången räknas inte i drevtiden.
     const duration =
       nySlut !== null
-        ? await beraknaDrevtid(db, drevId, nyStart, nySlut)
+        ? await beraknaDrevtid(tx, drevId, nyStart, nySlut)
         : null;
 
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE Drev SET startTimestamp = ?, endTimestamp = ?, duration = ?, updatedAt = ? WHERE id = ?",
       [nyStart, nySlut, duration, now, drevId],
     );
   }
 
   if (params.species !== undefined) {
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE Drev SET species = ?, updatedAt = ? WHERE id = ?",
       [params.species.trim() || null, now, drevId],
     );
   }
   if (params.outcome !== undefined) {
-    await db.runAsync(
+    await tx.runAsync(
       "UPDATE Drev SET outcome = ?, updatedAt = ? WHERE id = ?",
       [params.outcome.trim() || null, now, drevId],
     );
   }
+  });
 }
 
 /** Hämtar det pågående drevet för en jaktdag, om något finns. */
@@ -334,18 +350,18 @@ export async function raderaDrev(
     throw new Error("Kan inte radera ett pågående drev.");
   }
 
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     // Migration 0006-0008: drevets händelser och väder går bort med drevet.
     // Fällt vilt ligger kvar på jaktdagen (drevId NULL) - viltet raderas
     // aldrig automatiskt.
-    await db.runAsync("DELETE FROM DrevHandelse WHERE drevId = ?", [drevId]);
-    await db.runAsync("DELETE FROM Vader WHERE drevId = ?", [drevId]);
+    await tx.runAsync("DELETE FROM DrevHandelse WHERE drevId = ?", [drevId]);
+    await tx.runAsync("DELETE FROM Vader WHERE drevId = ?", [drevId]);
     // Migration 0010: drevets hundspår.
-    await db.runAsync("DELETE FROM Spar WHERE drevId = ?", [drevId]);
-    await db.runAsync("UPDATE FalltVilt SET drevId = NULL WHERE drevId = ?", [
+    await tx.runAsync("DELETE FROM Spar WHERE drevId = ?", [drevId]);
+    await tx.runAsync("UPDATE FalltVilt SET drevId = NULL WHERE drevId = ?", [
       drevId,
     ]);
-    await db.runAsync("DELETE FROM Drev WHERE id = ?", [drevId]);
+    await tx.runAsync("DELETE FROM Drev WHERE id = ?", [drevId]);
   });
 }
 

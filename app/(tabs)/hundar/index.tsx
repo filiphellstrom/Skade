@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { getDatabase } from "@/db/client";
 import { hamtaArkiveradeHundar, hamtaHundarForProfil } from "@/db/queries/hund";
@@ -7,8 +6,8 @@ import { hamtaPagaendeJaktdag } from "@/db/queries/jaktdag";
 import { hamtaPagaendeDrev } from "@/db/queries/drev";
 import { hamtaStatistikPerHund } from "@/db/queries/statistik";
 import type { Hund, Uuid } from "@/db/types";
+import { Laddning } from "@/components/ui/Laddning";
 import { useProfil } from "@/contexts/ProfilContext";
-import { useFarger } from "@/theme/TemaContext";
 import { Knapp } from "@/components/ui/Knapp";
 import { Kort, Listrad } from "@/components/ui/Kort";
 import { Rubrikrad, Skarm } from "@/components/ui/Delar";
@@ -41,13 +40,13 @@ function alder(fodelsedatum: number | null): string | null {
 }
 
 export default function Hundar() {
-  const f = useFarger();
   const { profil } = useProfil();
   const [hundar, setHundar] = useState<Hund[] | null>(null);
   const [totaler, setTotaler] = useState<Map<Uuid, { tid: number; drev: number }>>(new Map());
   const [drevPagarHund, setDrevPagarHund] = useState<Uuid | null>(null);
   const [antalArkiverade, setAntalArkiverade] = useState(0);
 
+  const [laddfel, setLaddfel] = useState(false);
   useFocusEffect(
     useCallback(() => {
       let avbruten = false;
@@ -66,7 +65,9 @@ export default function Hundar() {
           setAntalArkiverade(arkiv.length);
           setDrevPagarHund(drev?.hundId ?? null);
         }
-      })();
+      })().catch(() => {
+        if (!avbruten) setLaddfel(true);
+      });
       return () => {
         avbruten = true;
       };
@@ -75,9 +76,7 @@ export default function Hundar() {
 
   if (hundar === null) {
     return (
-      <View style={[styles.laddar, { backgroundColor: f.surface100 }]}>
-        <ActivityIndicator size="large" color={f.brand} />
-      </View>
+      <Laddning fel={laddfel} />
     );
   }
 
@@ -130,6 +129,3 @@ export default function Hundar() {
   );
 }
 
-const styles = StyleSheet.create({
-  laddar: { flex: 1, justifyContent: "center", alignItems: "center" },
-});

@@ -134,7 +134,7 @@ function Innehall({ jag }: { jag: { id: string; namn: string } }) {
           <Etikett farg="brand">MITT UPPDRAG</Etikett>
           <Kort variant="pagaende" style={styles.kort}>
             <View style={styles.rubrikRad}>
-              <View style={[styles.prick, { backgroundColor: mitt.farg }]} />
+              <View style={[styles.prick, { backgroundColor: mitt.farg, borderColor: farger.ink }]} />
               <Txt variant="title2" style={styles.flex1}>
                 {mitt.hund ? `Släpp ${mitt.hund}` : "Släpp"}
                 {mitt.slappTid ? ` kl ${mitt.slappTid}` : ""}
@@ -206,7 +206,7 @@ function Innehall({ jag }: { jag: { id: string; namn: string } }) {
           <Kort style={styles.lista}>
             {ovriga.map((u, i) => (
               <View key={u.id} style={[styles.uppdragRad, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: farger.border }]}>
-                <View style={[styles.prick, { backgroundColor: u.farg }]} />
+                <View style={[styles.prick, { backgroundColor: u.farg, borderColor: farger.ink }]} />
                 <View style={styles.flex1}>
                   <Txt variant="bodyStrong">
                     {u.forare || "Hundförare"}
@@ -335,7 +335,8 @@ const styles = StyleSheet.create({
   lista: { paddingVertical: 0 },
   flex1: { flex: 1 },
   rubrikRad: { flexDirection: "row", alignItems: "center", gap: avstand.s3 },
-  prick: { width: 16, height: 16, borderRadius: 8 },
+  // Kant i textfärgen, så att mörka färger syns i mörkt läge.
+  prick: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
   uppdragRad: { flexDirection: "row", alignItems: "center", gap: avstand.s3, paddingVertical: avstand.s3 },
   bockRad: { flexDirection: "row", alignItems: "center", gap: avstand.s3, minHeight: tryck.min, paddingVertical: avstand.s2 },
   ruta: { width: 28, height: 28, borderRadius: radie.sm, borderWidth: 2, alignItems: "center", justifyContent: "center" },

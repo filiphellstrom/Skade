@@ -58,7 +58,7 @@ export async function exporteraHistorikSomCsv(
     hamtaAllaDrevForExport(db, profilId),
     hamtaHandelserForProfil(db, profilId),
   ]);
-  const min = (sek: number | null) => (sek === null ? "" : (sek / 60).toFixed(1));
+  const min = (sek: number | null) => (sek === null ? "" : (sek / 60).toFixed(1).replace(".", ","));
   const tal = (v: number | null) => (v === null ? "" : String(Math.round(v)));
 
   // 2026-11-04: söktid, tappt, effektiv drevtid, före och väder.
@@ -102,7 +102,7 @@ export async function exporteraHistorikSomCsv(
         r.hundNamn,
         formateraKlockslag(r.startTimestamp),
         formateraKlockslag(r.endTimestamp),
-        (r.duration / 60).toFixed(1),
+        min(r.duration),
         r.species ?? "",
         r.outcome ?? "",
         min(sok),
@@ -161,14 +161,17 @@ export async function exporteraFalltViltSomCsv(
   await delaCsv(csv, `skade-fallt-vilt-${datum}.csv`, "Dela fällt vilt");
 }
 
+/** BOM först, så att Excel läser å, ä och ö rätt. Gäller alla plattformar. */
+const BOM = "\uFEFF";
+
 async function delaCsv(csv: string, filnamn: string, dialogTitle: string): Promise<void> {
   if (Platform.OS === "web") {
-    laddaNerPaWeb(csv, filnamn);
+    laddaNerPaWeb(BOM + csv, filnamn);
     return;
   }
 
   const file = new File(Paths.cache, filnamn);
-  file.write(csv);
+  file.write(BOM + csv);
 
   const kanDela = await Sharing.isAvailableAsync();
   if (!kanDela) {
@@ -180,13 +183,8 @@ async function delaCsv(csv: string, filnamn: string, dialogTitle: string): Promi
   });
 }
 
-/**
- * BOM (`﻿`) först i filen så Excel på Windows känner igen den som
- * UTF-8 och visar å/ä/ö rätt istället för att gissa fel teckenkodning -
- * ett vanligt Excel-specifikt problem med rena UTF-8-CSV:er utan BOM.
- */
 function laddaNerPaWeb(csv: string, filnamn: string): void {
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const lank = document.createElement("a");
   lank.href = url;

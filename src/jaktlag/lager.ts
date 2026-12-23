@@ -233,7 +233,7 @@ export function synka(lagId: string): Promise<LagData | null> {
   const jobb = (async () => {
     await laddaFranMinne();
     await tomUtkorg(lagId);
-    const fore = tillstand.lag[lagId];
+    let fore = tillstand.lag[lagId];
     // Två sekunders överlapp, så att inget som skrevs i samma ögonblick missas.
     const sedan = fore?.synkad ? Math.max(0, fore.synkad - 2000) : 0;
     let svar: NyttSvar;
@@ -247,6 +247,9 @@ export function synka(lagId: string): Promise<LagData | null> {
       }
       throw fel;
     }
+    // Läs om: något kan ha skickats eller ändrats medan svaret hämtades,
+    // och det får inte försvinna till nästa synk (2026-12-23).
+    fore = tillstand.lag[lagId];
     const borta = new Set(svar.planer.filter((p) => p.status === "borttagen").map((p) => p.id));
     const planer = slaIhop(
       (fore?.planer ?? []).filter((p) => !borta.has(p.id)),
@@ -280,7 +283,11 @@ export function synka(lagId: string): Promise<LagData | null> {
   return jobb;
 }
 
-/** Skickar det som väntar. Det som servern avvisar kastas; det som inte kom fram ligger kvar. */
+/**
+ * Skickar det som väntar. Bara ett tydligt nej från servern kastar en
+ * post. Utan nät, vid serverfel och när man behöver logga in igen ligger
+ * den kvar och skickas senare (2026-12-23: ett eftersök kunde försvinna).
+ */
 async function tomUtkorg(lagId: string) {
   for (const post of tillstand.utkorg.filter((u) => u.lagId === lagId)) {
     try {
@@ -288,6 +295,9 @@ async function tomUtkorg(lagId: string) {
       else await anropa("POST", `/jaktlag/${lagId}/meddelande`, post.data);
     } catch (fel) {
       if (fel instanceof ApiFel && fel.utanNat) return;
+      const avvisad =
+        fel instanceof ApiFel && fel.status >= 400 && fel.status < 500 && ![401, 408, 429].includes(fel.status);
+      if (!avvisad) continue;
     }
     sattUtkorg(tillstand.utkorg.filter((u) => u.data.id !== post.data.id));
   }

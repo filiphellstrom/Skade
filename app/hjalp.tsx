@@ -32,7 +32,7 @@ const KOM_IGANG: Amne[] = [
   {
     titel: "Så är appen uppbyggd",
     stycken: [
-      "Längst ner finns fyra flikar: Hem, Hundar, Historik och Jaktmarker. Varje flik minns var du var, så du kan byta flik och komma tillbaka.",
+      "Längst ner finns fem flikar: Hem, Hundar, Karta, Historik och Jaktmarker. Varje flik minns var du var, så du kan byta flik och komma tillbaka.",
       "Inställningar och den här hjälpen når du via kugghjulet uppe till höger på Hem.",
       "När du jagar (ny jaktdag, välj hundar, timern) döljs flikarna så att skärmen bara visar det du behöver. Tillbaka-knappen uppe till vänster, eller ett svep från vänsterkanten, tar dig tillbaka.",
     ],
@@ -45,7 +45,7 @@ const JAKTDAGEN: Amne[] = [
     stycken: [
       "Tryck Ny jaktdag på Hem. Välj en jaktmark du jagat på förut, eller välj Ny jaktmark och skriv namnet. Datumet blir alltid dagens.",
       "Skriver du ett namn som redan finns, oavsett stora eller små bokstäver, används den befintliga jaktmarken i stället för att en dubblett skapas.",
-      "Tryck Starta jaktdag. Det kan bara finnas en pågående jaktdag åt gången.",
+      "Tryck Starta jaktdag. Det kan bara finnas en pågående jaktdag åt gången. Pågår redan en, till exempel när du startar från en jaktplan, väljer du att fortsätta den eller att avsluta den och starta ny.",
     ],
   },
   {
@@ -64,7 +64,7 @@ const JAKTDAGEN: Amne[] = [
       "Drevtiden i Historik och statistiken räknar upptag och drev, men inte återgång. Klockan på timern visar hela tiden sedan du startade.",
       "Startar du från låsskärmen räknas allt som drev tills du trycker en annan knapp i appen. Låsskärmens knappar är bara start och stopp.",
       "Tiden fortsätter att räknas även om du låser telefonen eller byter app, eftersom den räknas från när drevet startade.",
-      "Har du flera hundar med kan du trycka Byt hund under hundnamnet mellan två drev.",
+      "Har du flera hundar kan du trycka Byt hund under hundnamnet mellan två drev. En hund som inte var med från början läggs till i jaktdagen när du väljer den.",
       "Knapparna ger en kort vibration när du trycker, så att du känner att trycket gick fram utan att titta.",
       "Har ett drev varit igång i tre timmar får du en påminnelse, ifall du har glömt att stoppa det. Den slår du på under Inställningar.",
       "Knappen uppe till höger växlar timern mellan mörkt och ljust, till exempel mörkt i skymning och ljust i skarp sol. Valet gäller bara timern och sparas.",
@@ -76,14 +76,14 @@ const JAKTDAGEN: Amne[] = [
       "Innan ett drev kan du trycka Släppt när du släpper hunden. Timern visar då hur länge hunden har sökt, och när du startar timern sparas söktiden. Tar hunden inte upp trycker du Kopplad när du har kopplat den.",
       "När hunden driver finns knappen Tappt. Tryck den när hunden tappar, och Tog upp igen när den tar upp igen. Timern visar hur länge drevet stått i tappt. Trycker du Återgång eller Upptag medan drevet står i tappt slutar tappten där.",
       "Stoppar du drevet medan det står i tappt frågar appen om drevet slutade vid tappten. Svarar du ja blir sluttiden tidpunkten för tappten.",
-      "Allt det här är frivilligt. Vill du bara ta tid trycker du Starta drev och Avsluta drev som vanligt. I drevvyn ser du alla händelser och kan ta bort den som blev fel.",
+      "Allt det här är frivilligt. Vill du bara ta tid trycker du Starta drev och Avsluta drev som vanligt. I drevvyn ser du alla händelser. Tryck på den som blev fel och bekräfta för att ta bort den.",
     ],
   },
   {
     titel: "Väder och före",
     stycken: [
       "När ett drev startar hämtar Skade vädret (temperatur och vind) från SMHI för jaktmarkens ungefärliga position. Saknas täckning försöker appen igen när du öppnar timern, i upp till tre timmar efter drevstarten.",
-      "Jaktmarkens position sätts första gången du startar en jaktdag där och du har gett Skade tillgång till platstjänster. Den avrundas till ungefär en kilometer, och du kan ändra eller ta bort den under Jaktmarker.",
+      "Jaktmarkens position sätts vid det första drevet där, om du har gett Skade tillgång till platstjänster. Den avrundas till ungefär en kilometer, och du kan ändra eller ta bort den under Jaktmarker.",
       "Före (barmark, frost, blött, spårsnö, djup snö eller skare) väljer du själv när du startar jaktdagen, eller i efterhand under Historik. Appen föreslår samma före som senast på samma mark om det var inom tre dagar.",
       "Under Statistik ser du snittdrevtid per före och per temperatur. Väderdata kommer från SMHI.",
     ],
@@ -93,7 +93,7 @@ const JAKTDAGEN: Amne[] = [
     stycken: [
       "Sätter du utfallet Fälld på ett drev och sparar frågar appen direkt om det fällda viltet: art, antal och skytt, och för älg och kronhjort även kön och ålder. Tryck Hoppa över om du vill fylla i senare.",
       "Vilt som fälls utan drev, till exempel på pass, lägger du till på jaktdagen under Historik.",
-      "Under Historik kan du också skriva en anteckning om dagen i jaktdagboken.",
+      "Under Historik kan du också skriva en anteckning om dagen i jaktdagboken. Den sparas medan du skriver.",
       "Under Inställningar kan du skapa en säsongsrapport som PDF för ett jaktår (1 juli–30 juni) och exportera allt fällt vilt till en CSV-fil. Rapporten är ett underlag för jaktlagets rapportering i Viltdata.",
     ],
   },

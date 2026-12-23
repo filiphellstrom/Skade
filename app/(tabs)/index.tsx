@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { getDatabase } from "@/db/client";
 import { avslutaJaktdag, hamtaPagaendeJaktdag } from "@/db/queries/jaktdag";
@@ -11,6 +11,7 @@ import {
 } from "@/db/queries/statistik";
 import { hamtaDokumentForProfil } from "@/db/queries/dokument";
 import type { Dokument, Drev, Hund, Jaktdag, JaktdagMedSummering } from "@/db/types";
+import { Laddning } from "@/components/ui/Laddning";
 import { useProfil } from "@/contexts/ProfilContext";
 import { synkaLasskarm } from "@/liveActivity";
 import { useFarger } from "@/theme/TemaContext";
@@ -79,6 +80,7 @@ export default function Hem() {
     return () => sub.remove();
   }, []);
 
+  const [laddfel, setLaddfel] = useState(false);
   useFocusEffect(
     useCallback(() => {
       let avbruten = false;
@@ -111,7 +113,9 @@ export default function Hem() {
           // Låsskärmskortet ska spegla databasen (src/liveActivity.ts).
           void synkaLasskarm(profil.id);
         }
-      })();
+      })().catch(() => {
+        if (!avbruten) setLaddfel(true);
+      });
       return () => {
         avbruten = true;
       };
@@ -150,9 +154,7 @@ export default function Hem() {
 
   if (!laddat) {
     return (
-      <View style={[styles.laddar, { backgroundColor: f.surface100 }]}>
-        <ActivityIndicator size="large" color={f.brand} />
-      </View>
+      <Laddning fel={laddfel} />
     );
   }
 
@@ -281,7 +283,6 @@ export default function Hem() {
 }
 
 const styles = StyleSheet.create({
-  laddar: { flex: 1, justifyContent: "center", alignItems: "center" },
   flex1: { flex: 1 },
   topp: { flexDirection: "row", alignItems: "flex-start", gap: avstand.s3 },
   toppKnappar: { flexDirection: "row", gap: avstand.s2 },

@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
 import type { Uuid, VindPrognosRad } from "../types";
 import type { VindPrognos } from "../../vind/prognos";
+import { transaktion } from "../ko";
 
 /**
  * Migration 0009: sparade vindprognoser. Varje hämtning sparas med
@@ -34,10 +35,10 @@ export async function sparaVindprognos(
   const now = Math.floor(Date.now() / 1000);
   const fran = p.hamtadAt - 6 * 3600;
   const till = p.hamtadAt + 48 * 3600;
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     for (const s of p.steg) {
       if (s.tid < fran || s.tid > till) continue;
-      await db.runAsync(
+      await tx.runAsync(
         `INSERT INTO VindPrognos (id, kalla, lat, lon, rutLat, rutLon, referensTid, publiceradTid,
            hamtadAt, tid, vindRiktning, medelvind, byvind, jaktdagId, jaktmarkId, createdAt)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -61,7 +62,7 @@ export async function sparaVindprognos(
         ],
       );
     }
-    await db.runAsync(
+    await tx.runAsync(
       "DELETE FROM VindPrognos WHERE jaktdagId IS NULL AND tid < ?",
       [now - RENSA_EFTER],
     );

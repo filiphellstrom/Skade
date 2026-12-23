@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { getDatabase } from "@/db/client";
 import {
   hamtaAvslutadeJaktdagarForProfil,
   hamtaStatistikPerHund,
 } from "@/db/queries/statistik";
+import { useFarger } from "@/theme/TemaContext";
+import { Laddning } from "@/components/ui/Laddning";
 import { useProfil } from "@/contexts/ProfilContext";
 import type {
   Fordelningspost,
@@ -21,7 +23,6 @@ import {
   formateraDag,
   formateraVaraktighet,
 } from "@/utils/format";
-import { useFarger } from "@/theme/TemaContext";
 import { avstand } from "@/theme/tokens";
 import { Knapp } from "@/components/ui/Knapp";
 import { Kort, Listrad } from "@/components/ui/Kort";
@@ -46,7 +47,6 @@ type Vy = "logg" | "statistik";
  * oberoende av periodfiltret) - huvudplatsen är Inställningar.
  */
 export default function Historik() {
-  const f = useFarger();
   const { profil } = useProfil();
 
   const [vy, setVy] = useState<Vy>("logg");
@@ -58,6 +58,7 @@ export default function Historik() {
   const [exporterar, setExporterar] = useState(false);
   const [exportFel, setExportFel] = useState<string | null>(null);
 
+  const [laddfel, setLaddfel] = useState(false);
   useFocusEffect(
     useCallback(() => {
       let avbruten = false;
@@ -72,7 +73,9 @@ export default function Historik() {
           setJaktdagar(j);
           setStatistik(s);
         }
-      })();
+      })().catch(() => {
+        if (!avbruten) setLaddfel(true);
+      });
       return () => {
         avbruten = true;
       };
@@ -134,7 +137,7 @@ export default function Historik() {
       </View>
 
       {laddar ? (
-        <ActivityIndicator size="large" color={f.brand} style={styles.laddar} />
+        <Laddning fel={laddfel} />
       ) : vy === "logg" ? (
         jaktdagar.length === 0 ? (
           <Kort>
@@ -362,7 +365,6 @@ function Fordelning({
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
-  laddar: { paddingVertical: avstand.s5 },
   filter: { gap: avstand.s2 },
   export: { alignItems: "flex-start", gap: avstand.s1 },
   kortlista: { gap: avstand.s3 },

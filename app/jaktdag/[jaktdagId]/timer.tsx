@@ -7,12 +7,17 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getDatabase } from "@/db/client";
 import { hamtaJaktdag, settAktivHund } from "@/db/queries/jaktdag";
-import { hamtaHundarForJaktdag } from "@/db/queries/hund";
+import {
+  hamtaHundarForJaktdag,
+  hamtaHundarForProfil,
+  laggTillHundIJaktdag,
+} from "@/db/queries/hund";
 import {
   hamtaPagaendeDrev,
   hamtaSenasteDrev,
@@ -115,6 +120,7 @@ export default function Timer() {
   const [hundarPaJaktdagen, setHundarPaJaktdagen] = useState<Hund[]>([]);
   const [pagaendeDrev, setPagaendeDrev] = useState<Drev | null>(null);
   const [senasteDrev, setSenasteDrev] = useState<Drev | null>(null);
+  const [ovrigaHundar, setOvrigaHundar] = useState<Hund[]>([]);
   const [visaBytHund, setVisaBytHund] = useState(false);
   const [laddat, setLaddat] = useState(false);
   const [antalDrev, setAntalDrev] = useState(0);
@@ -162,7 +168,9 @@ export default function Timer() {
           hamtaHandelserForJaktdag(db, jaktdagId),
         ]);
         const v = senaste ? await hamtaVaderForDrev(db, senaste.id) : null;
+        const allaHundar = await hamtaHundarForProfil(db, profil.id);
         if (!avbruten) {
+          setOvrigaHundar(allaHundar.filter((a) => !hundar.some((x) => x.id === a.id)));
           setHandelser(h);
           setDagensDrev(allaDrev);
           setVader(v);
@@ -276,10 +284,11 @@ export default function Timer() {
         });
       }
     } catch (e) {
+      // Två drev samtidigt stoppas av databasen; allt annat är ett annat fel.
       setFel(
-        e instanceof Error
+        e instanceof Error && /UNIQUE|pågår/i.test(e.message)
           ? "Ett drev pågår redan."
-          : "Kunde inte starta drevet.",
+          : "Kunde inte starta drevet. Försök igen.",
       );
     } finally {
       setSparar(false);
@@ -350,7 +359,11 @@ export default function Timer() {
     setSparar(true);
     try {
       const db = await getDatabase();
+      // En hund som inte var med i morse läggs till i jaktdagen (2026-12-23).
+      await laggTillHundIJaktdag(db, jaktdagId, hundId);
       await settAktivHund(db, jaktdagId, hundId);
+      setHundarPaJaktdagen(await hamtaHundarForJaktdag(db, jaktdagId));
+      setOvrigaHundar((lista) => lista.filter((h) => h.id !== hundId));
       const uppdateradJaktdag = await hamtaJaktdag(db, jaktdagId);
       setJaktdag(uppdateradJaktdag);
       setVisaBytHund(false);
@@ -445,11 +458,12 @@ export default function Timer() {
                 : null
         }
         bytHund={
-          hundarPaJaktdagen.length > 1 && !pagaendeDrev
+          hundarPaJaktdagen.length + ovrigaHundar.length > 1 && !pagaendeDrev
             ? {
                 visa: visaBytHund,
                 vaxla: () => setVisaBytHund((v) => !v),
                 hundar: hundarPaJaktdagen,
+                ovriga: ovrigaHundar,
                 aktivId: jaktdag.aktivHundId,
                 valj: bytAktivHund,
               }
@@ -508,6 +522,7 @@ function TimerVy(props: {
     visa: boolean;
     vaxla: () => void;
     hundar: Hund[];
+    ovriga: Hund[];
     aktivId: string | null;
     valj: (id: string) => void;
   } | null;
@@ -515,6 +530,17 @@ function TimerVy(props: {
   const { farger, schema, setTimerTemaVal } = useTema();
   const insets = useSafeAreaInsets();
   const mork = schema === "dark";
+  // Allt ska synas utan att rulla (2026-12-23): lägre knappar på skärmar
+  // lägre än Pro Max, ännu lägre på iPhone SE. Ordningen är densamma.
+  const { height } = useWindowDimensions();
+  const mal =
+    height < 700
+      ? { extra: 48, fas: 48, start: 64, gap: avstand.s2 }
+      : height < 900
+        ? { extra: 48, fas: 56, start: 72, gap: avstand.s2 }
+        : { extra: 56, fas: 72, start: 88, gap: avstand.s3 };
+  const extraStil = height < 900 ? styles.extraKnappTat : styles.extraKnapp;
+  const knappStil = [styles.knappar, { gap: mal.gap }];
 
   return (
     <View
@@ -522,8 +548,9 @@ function TimerVy(props: {
         styles.container,
         {
           backgroundColor: farger.surface100,
-          paddingTop: insets.top + avstand.s4,
-          paddingBottom: Math.max(insets.bottom, avstand.s4) + avstand.s4,
+          paddingTop: insets.top + (height < 900 ? avstand.s2 : avstand.s4),
+          paddingBottom: Math.max(insets.bottom, avstand.s4) + (height < 900 ? 0 : avstand.s4),
+          gap: height < 900 ? avstand.s2 : avstand.s4,
         },
       ]}
     >
@@ -548,7 +575,7 @@ function TimerVy(props: {
 
       <ScrollView
         style={styles.flex}
-        contentContainerStyle={styles.mitten}
+        contentContainerStyle={[styles.mitten, height < 900 && styles.mittenTat]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.hundBlock}>
@@ -579,6 +606,16 @@ function TimerVy(props: {
                 onPress={() => props.bytHund?.valj(h.id)}
               />
             ))}
+            {props.bytHund.ovriga.map((h) => (
+              <SelectableCard
+                key={h.id}
+                typ="radio"
+                titel={h.namn}
+                undertitel="Läggs till i jaktdagen"
+                vald={false}
+                onPress={() => props.bytHund?.valj(h.id)}
+              />
+            ))}
           </View>
         )}
 
@@ -604,7 +641,7 @@ function TimerVy(props: {
       </ScrollView>
 
       {props.handelse?.typ === "fragaSlut" ? (
-        <View style={styles.knappar}>
+        <View style={knappStil}>
           <InlineBanner
             typ="info"
             text={`Drevet står i tappt sedan ${props.handelse.tapptKlockslag}. Slutade drevet vid tappten?`}
@@ -614,14 +651,14 @@ function TimerVy(props: {
             titel={`Ja, slutade ${props.handelse.tapptKlockslag}`}
             onPress={props.handelse.vidTappt}
             laddar={props.sparar}
-            minHojd={80}
+            minHojd={mal.start}
           />
           <Knapp
             variant="sekundar"
             titel="Nej, stoppa nu"
             onPress={props.handelse.nu}
             disabled={props.sparar}
-            minHojd={64}
+            minHojd={mal.fas}
           />
           <Knapp
             variant="text"
@@ -631,7 +668,7 @@ function TimerVy(props: {
           />
         </View>
       ) : (
-        <View style={styles.knappar}>
+        <View style={knappStil}>
           {/* Tappt/Släppt/Kopplad hålls isär från de fyra drevknapparna med
               extra luft, så att de inte förväxlas med Upptag. */}
           {props.handelse?.typ === "drev" && props.handelse.visa && (
@@ -640,8 +677,8 @@ function TimerVy(props: {
               titel={props.handelse.iTappt ? "Tog upp igen" : "Tappt"}
               onPress={props.handelse.onTappt}
               disabled={props.sparar}
-              minHojd={56}
-              style={styles.extraKnapp}
+              minHojd={mal.extra}
+              style={extraStil}
             />
           )}
           {props.handelse?.typ === "vila" &&
@@ -651,8 +688,8 @@ function TimerVy(props: {
                 titel="Kopplad"
                 onPress={props.handelse.onKopplad}
                 disabled={props.sparar}
-                minHojd={56}
-                style={styles.extraKnapp}
+                minHojd={mal.extra}
+                style={extraStil}
               />
             ) : (
               <Knapp
@@ -660,15 +697,15 @@ function TimerVy(props: {
                 titel="Släppt"
                 onPress={props.handelse.onSlapp}
                 disabled={props.sparar}
-                minHojd={56}
-                style={styles.extraKnapp}
+                minHojd={mal.extra}
+                style={extraStil}
               />
             ))}
           <FasKnapp
             fas="upptag"
             titel="Upptag"
             variant="sekundar"
-            minHojd={72}
+            minHojd={mal.fas}
             aktivFas={props.aktivFas}
             kanStarta={props.kanStarta}
             onFas={props.onFas}
@@ -677,7 +714,7 @@ function TimerVy(props: {
             fas="drev"
             titel="Starta drev"
             variant="start"
-            minHojd={88}
+            minHojd={mal.start}
             aktivFas={props.aktivFas}
             kanStarta={props.kanStarta}
             onFas={props.onFas}
@@ -686,7 +723,7 @@ function TimerVy(props: {
             fas="atergang"
             titel="Återgång"
             variant="sekundar"
-            minHojd={72}
+            minHojd={mal.fas}
             aktivFas={props.aktivFas}
             kanStarta={props.kanStarta}
             onFas={props.onFas}
@@ -697,7 +734,7 @@ function TimerVy(props: {
             titel="Avsluta drev"
             onPress={props.onStopp}
             disabled={!props.pagar}
-            minHojd={88}
+            minHojd={mal.start}
           />
         </View>
       )}
@@ -765,5 +802,7 @@ const styles = StyleSheet.create({
   hundlista: { gap: avstand.s2 },
   knappar: { gap: avstand.s3 },
   extraKnapp: { marginBottom: avstand.s4 },
+  extraKnappTat: { marginBottom: avstand.s1 },
+  mittenTat: { gap: avstand.s2 },
   center: { textAlign: "center" },
 });

@@ -3,6 +3,7 @@ import { randomUUID } from "../../utils/uuid";
 import type { Jaktmark, Kartpunkt, Uuid } from "../types";
 import { hittaGrans, punktNyckel } from "../../vind/gpx";
 import type { GpxInnehall } from "../../vind/gpx";
+import { transaktion } from "../ko";
 
 /**
  * Migration 0009: kartpunkter och jaktmarksgräns, importerade från GPX
@@ -34,7 +35,7 @@ export async function importeraGpx(
   let redanFanns = 0;
   const grans = hittaGrans(innehall.spar);
 
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     for (const p of innehall.punkter) {
       const nyckel = punktNyckel(p);
       if (nycklar.has(nyckel)) {
@@ -42,7 +43,7 @@ export async function importeraGpx(
         continue;
       }
       nycklar.add(nyckel);
-      await db.runAsync(
+      await tx.runAsync(
         `INSERT OR IGNORE INTO Kartpunkt (id, jaktmarkId, namn, typ, lat, lon, kalla, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, 'gpx', ?, ?)`,
         [randomUUID(), jaktmarkId, p.namn, p.typ, p.lat, p.lon, now, now],
@@ -51,7 +52,7 @@ export async function importeraGpx(
     }
     if (grans) {
       const json = JSON.stringify(grans.punkter.map((q) => [q.latitude, q.longitude]));
-      await db.runAsync("UPDATE Jaktmark SET grans = ?, updatedAt = ? WHERE id = ?", [
+      await tx.runAsync("UPDATE Jaktmark SET grans = ?, updatedAt = ? WHERE id = ?", [
         json,
         now,
         jaktmarkId,
@@ -60,7 +61,7 @@ export async function importeraGpx(
       // till ~1 km som alltid.
       const lat = grans.punkter.reduce((s, q) => s + q.latitude, 0) / grans.punkter.length;
       const lon = grans.punkter.reduce((s, q) => s + q.longitude, 0) / grans.punkter.length;
-      await db.runAsync(
+      await tx.runAsync(
         "UPDATE Jaktmark SET lat = ?, lon = ? WHERE id = ? AND (lat IS NULL OR lon IS NULL)",
         [Math.round(lat * 100) / 100, Math.round(lon * 100) / 100, jaktmarkId],
       );
@@ -78,9 +79,9 @@ export async function importeraGpx(
 /** Tar bort importerade kartpunkter och gränsen för en jaktmark. */
 export async function raderaKartdata(db: SQLiteDatabase, jaktmarkId: Uuid): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
-  await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM Kartpunkt WHERE jaktmarkId = ?", [jaktmarkId]);
-    await db.runAsync("UPDATE Jaktmark SET grans = NULL, updatedAt = ? WHERE id = ?", [
+  await transaktion(db, async (tx) => {
+    await tx.runAsync("DELETE FROM Kartpunkt WHERE jaktmarkId = ?", [jaktmarkId]);
+    await tx.runAsync("UPDATE Jaktmark SET grans = NULL, updatedAt = ? WHERE id = ?", [
       now,
       jaktmarkId,
     ]);

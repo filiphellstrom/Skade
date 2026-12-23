@@ -448,12 +448,19 @@ async function rutt(request: Request, db: D1Database, jag: Anvandare, sokvag: st
         throw new ApiFel(400, "Okänd status.");
       }
       const namn = text(data.namn, 80, "Namnet", true);
-      await db
+      // Versionen kontrolleras igen i samma fråga: två sparningar samtidigt
+      // hann annars båda förbi kontrollen ovan (2026-12-23).
+      const andrad = await db
         .prepare(
-          "UPDATE jaktplan SET namn = ?, datum = ?, status = ?, innehall = ?, version = version + 1, uppdaterad = ? WHERE id = ?",
+          "UPDATE jaktplan SET namn = ?, datum = ?, status = ?, innehall = ?, version = version + 1, uppdaterad = ? WHERE id = ? AND version = ?",
         )
-        .bind(namn, datum(data.datum), status, planInnehall(data.innehall), nu, b)
+        .bind(namn, datum(data.datum), status, planInnehall(data.innehall), nu, b, plan.version)
         .run();
+      if (andrad.meta.changes === 0) {
+        throw new ApiFel(409, "Planen har ändrats av någon annan. Ladda om den och gör ändringen igen.", {
+          version: plan.version + 1,
+        });
+      }
       return json({ id: b, version: plan.version + 1, status, uppdaterad: nu });
     }
     if (metod === "DELETE") {

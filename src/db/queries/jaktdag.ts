@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { randomUUID } from "../../utils/uuid";
 import type { Fore, Jaktdag, Uuid } from "../types";
+import { transaktion } from "../ko";
 
 /**
  * SELECT-fragment delat av alla frågor som returnerar en hel Jaktdag.
@@ -36,6 +37,12 @@ export async function skapaJaktdag(
     fore?: Fore | null;
   },
 ): Promise<Jaktdag> {
+  // En pågående jaktdag i taget (2026-12-23): annars försvinner den äldre
+  // från Hem och Historik.
+  if (await hamtaPagaendeJaktdag(db, params.profilId)) {
+    throw new Error("En jaktdag pågår redan.");
+  }
+
   const id = randomUUID();
   const now = Math.floor(Date.now() / 1000);
 
@@ -169,22 +176,22 @@ export async function raderaJaktdag(
     );
   }
 
-  await db.withTransactionAsync(async () => {
+  await transaktion(db, async (tx) => {
     // Migration 0006-0008: händelser, väder och fällt vilt hör till dagen.
-    await db.runAsync("DELETE FROM DrevHandelse WHERE jaktdagId = ?", [
+    await tx.runAsync("DELETE FROM DrevHandelse WHERE jaktdagId = ?", [
       jaktdagId,
     ]);
-    await db.runAsync("DELETE FROM Vader WHERE jaktdagId = ?", [jaktdagId]);
+    await tx.runAsync("DELETE FROM Vader WHERE jaktdagId = ?", [jaktdagId]);
     // Migration 0009: vindprognoser är historik och behålls, bara kopplingen nollas.
-    await db.runAsync("UPDATE VindPrognos SET jaktdagId = NULL WHERE jaktdagId = ?", [jaktdagId]);
-    await db.runAsync("DELETE FROM FalltVilt WHERE jaktdagId = ?", [jaktdagId]);
+    await tx.runAsync("UPDATE VindPrognos SET jaktdagId = NULL WHERE jaktdagId = ?", [jaktdagId]);
+    await tx.runAsync("DELETE FROM FalltVilt WHERE jaktdagId = ?", [jaktdagId]);
     // Migration 0010: jaktdagens spår från Garmin.
-    await db.runAsync("DELETE FROM Spar WHERE jaktdagId = ?", [jaktdagId]);
-    await db.runAsync("DELETE FROM Drev WHERE jaktdagId = ?", [jaktdagId]);
-    await db.runAsync("DELETE FROM JaktdagHund WHERE jaktdagId = ?", [
+    await tx.runAsync("DELETE FROM Spar WHERE jaktdagId = ?", [jaktdagId]);
+    await tx.runAsync("DELETE FROM Drev WHERE jaktdagId = ?", [jaktdagId]);
+    await tx.runAsync("DELETE FROM JaktdagHund WHERE jaktdagId = ?", [
       jaktdagId,
     ]);
-    await db.runAsync("DELETE FROM Jaktdag WHERE id = ?", [jaktdagId]);
+    await tx.runAsync("DELETE FROM Jaktdag WHERE id = ?", [jaktdagId]);
   });
 }
 

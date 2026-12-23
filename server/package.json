@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "schema": "node scripts/auth-schema.mjs",
+    "schema": "node --experimental-strip-types scripts/auth-schema.ts",
     "deploy": "wrangler d1 migrations apply skade --remote && wrangler deploy"
   },
   "dependencies": {
